@@ -122,3 +122,87 @@ exports.cancelBooking = async (req, res) => {
         res.status(500).json({ message: 'Server Error', error: error.message });
     }
 };
+
+exports.submitUpiBooking = async (req, res) => {
+    try {
+        const { eventId, seatsBooked = 1, utrNumber } = req.body;
+
+        if (!utrNumber || !/^\d{12}$/.test(utrNumber.trim())) {
+            return res.status(400).json({ message: 'Please enter a valid 12-digit UTR number' });
+        }
+
+        const event = await Event.findById(eventId);
+        if (!event) return res.status(404).json({ message: 'Event not found' });
+        if (event.availableSeats < seatsBooked) {
+            return res.status(400).json({ message: 'Not enough seats available' });
+        }
+
+        const existingBooking = await Booking.findOne({ userId: req.user.id, eventId });
+        if (existingBooking && existingBooking.status !== 'cancelled' && existingBooking.status !== 'rejected') {
+            return res.status(400).json({ message: 'Already booked or pending' });
+        }
+
+        const duplicateUtr = await Booking.findOne({ utrNumber: utrNumber.trim() });
+        if (duplicateUtr) {
+            return res.status(400).json({ message: 'This UTR number has already been submitted' });
+        }
+
+        const booking = await Booking.create({
+            userId: req.user.id,
+            eventId,
+            seatsBooked,
+            status: 'pending',
+            paymentStatus: 'pending',
+            paymentMethod: 'UPI_MANUAL',
+            utrNumber: utrNumber.trim(),
+            amount: event.ticketPrice * seatsBooked
+        });
+
+        res.status(201).json({ message: 'Payment submitted! Waiting for admin verification.', booking });
+    } catch (error) {
+        res.status(500).json({ message: 'Server Error', error: error.message });
+    }
+};
+
+exports.verifyBooking = async (req, res) => {
+    try {
+        const { action } = req.body; // 'APPROVE' or 'REJECT'
+        const booking = await Booking.findById(req.params.id).populate('userId').populate('eventId');
+        if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+        if (booking.status !== 'pending') {
+            return res.status(400).json({ message: 'Booking is already processed' });
+        }
+
+        if (action === 'APPROVE') {
+            const seats = booking.seatsBooked || 1;
+            const event = await Event.findOneAndUpdate(
+                { _id: booking.eventId._id, availableSeats: { $gte: seats } },
+                { $inc: { availableSeats: -seats } },
+                { new: true }
+            );
+            if (!event) {
+                return res.status(400).json({ message: 'Not enough seats available to confirm this booking' });
+            }
+
+            booking.status = 'confirmed';
+            booking.paymentStatus = 'paid';
+            await booking.save();
+
+            // Send email on admin confirmation
+            await sendBookingEmail(booking.userId.email, booking.userId.name, booking.eventId.title);
+            return res.json({ message: 'Booking confirmed successfully', booking });
+        }
+
+        if (action === 'REJECT') {
+            booking.status = 'rejected';
+            booking.paymentStatus = 'rejected';
+            await booking.save();
+            return res.json({ message: 'Booking rejected', booking });
+        }
+
+        res.status(400).json({ message: 'Invalid action' });
+    } catch (error) {
+        res.status(500).json({ message: 'Server Error', error: error.message });
+    }
+};

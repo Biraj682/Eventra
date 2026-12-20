@@ -81,6 +81,15 @@ const AdminDashboard = () => {
         }
     };
 
+    const handleVerifyBooking = async (id, action) => {
+        try {
+            await api.patch(`/bookings/${id}/verify`, { action }); // 'APPROVE' or 'REJECT'
+            fetchData();
+        } catch (error) {
+            alert(error.response?.data?.message || 'Error verifying booking');
+        }
+    };
+
     if (loading) return <div className="text-center py-20 text-xl font-semibold">Loading admin panel...</div>;
 
     return (
@@ -201,6 +210,12 @@ const AdminDashboard = () => {
                                                 <span className="font-bold w-16 text-gray-500 uppercase text-xs">Amount:</span>
                                                 <span className={`font-semibold ${booking.amount === 0 ? 'text-green-600' : ''}`}>{booking.amount === 0 ? 'Free' : `₹${booking.amount}`}</span>
                                             </p>
+                                            {booking.utrNumber && (
+                                                <p className="text-gray-700 flex items-center gap-2 mb-1">
+                                                    <span className="font-bold w-16 text-gray-500 uppercase text-xs">UTR:</span>
+                                                    <span className="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">{booking.utrNumber}</span>
+                                                </p>
+                                            )}
                                             <p className="text-gray-700 flex items-center gap-2 mb-1">
                                                 <span className="font-bold w-16 text-gray-500 uppercase text-xs">Date:</span>
                                                 <span>{new Date(booking.bookedAt).toLocaleString()}</span>
@@ -216,13 +231,10 @@ const AdminDashboard = () => {
                                         {/* Action buttons for admin */}
                                         {booking.status === 'pending' && (
                                             <div className="flex flex-wrap gap-2 mt-2">
-                                                <button onClick={() => handleConfirmBooking(booking._id, 'paid')} className="flex-1 min-w-[120px] bg-green-50 text-green-700 hover:bg-green-600 hover:text-white border border-green-200 text-xs font-bold py-2.5 px-3 rounded-lg shadow-sm transition">
-                                                    ✓ Approve as Paid
+                                                <button onClick={() => handleVerifyBooking(booking._id, 'APPROVE')} className="flex-1 min-w-[120px] bg-green-50 text-green-700 hover:bg-green-600 hover:text-white border border-green-200 text-xs font-bold py-2.5 px-3 rounded-lg shadow-sm transition">
+                                                    ✓ Approve Payment
                                                 </button>
-                                                <button onClick={() => handleConfirmBooking(booking._id, 'not_paid')} className="flex-1 min-w-[120px] bg-gray-50 text-gray-700 hover:bg-gray-800 hover:text-white border border-gray-200 text-xs font-bold py-2.5 px-3 rounded-lg shadow-sm transition">
-                                                    ✓ Approve Undecided
-                                                </button>
-                                                <button onClick={() => handleCancelBooking(booking._id)} className="w-[80px] bg-red-50 text-red-600 hover:bg-red-500 hover:text-white border border-red-200 text-xs font-bold py-2.5 px-3 rounded-lg transition">
+                                                <button onClick={() => handleVerifyBooking(booking._id, 'REJECT')} className="w-[100px] bg-red-50 text-red-600 hover:bg-red-500 hover:text-white border border-red-200 text-xs font-bold py-2.5 px-3 rounded-lg transition">
                                                     ✕ Reject
                                                 </button>
                                             </div>
